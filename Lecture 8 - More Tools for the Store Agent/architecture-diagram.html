@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>A&amp; Market — Lecture 7 Architecture Flow</title>
+<style>
+  :root {
+    --brand: #16a34a;
+    --brand-dark: #15803d;
+    --stone-50: #fafaf9;
+    --stone-100: #f5f5f4;
+    --stone-200: #e7e5e4;
+    --stone-400: #a8a29e;
+    --stone-600: #57534e;
+    --stone-800: #292524;
+    --amber: #f59e0b;
+    --blue: #2563eb;
+    --violet: #7c3aed;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--stone-100);
+    color: var(--stone-800);
+    padding: 2rem 1rem 4rem;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  .sub { color: var(--stone-600); margin-bottom: 2.5rem; font-size: .95rem; }
+  h2 { font-size: 1.15rem; margin: 2.5rem 0 1rem; color: var(--brand-dark); }
+
+  /* ---------- generic node ---------- */
+  .node {
+    background: #fff;
+    border: 2px solid var(--stone-200);
+    border-radius: 12px;
+    padding: .7rem .9rem;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .node b { display: block; font-size: .92rem; }
+  .node span { display: block; font-size: .75rem; color: var(--stone-600); margin-top: .15rem; }
+  .node.client   { border-color: var(--blue); }
+  .node.server   { border-color: var(--brand); }
+  .node.data     { border-color: var(--violet); }
+  .node.llm      { border-color: var(--amber); }
+  .node.highlight { border-color: var(--amber); background: #fffbeb; }
+
+  /* ---------- arrows ---------- */
+  .arrow-v, .arrow-h { display: flex; align-items: center; justify-content: center; }
+  .arrow-v { flex-direction: column; padding: .3rem 0; }
+  .arrow-v .line { width: 2px; height: 16px; background: var(--stone-400); }
+  .arrow-v .head { color: var(--stone-400); font-size: 11px; line-height: 1; margin-top: -2px; }
+  .arrow-label { font-size: .7rem; color: var(--stone-600); background: var(--stone-100); padding: 0 .35rem; margin: .1rem 0; white-space: nowrap; }
+
+  /* ---------- section 1: architecture lanes ---------- */
+  .lanes { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 1.5rem; align-items: start; }
+  .lane-title { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; text-align: center; margin-bottom: .9rem; padding: .35rem; border-radius: 6px; color: #fff; }
+  .lane.client .lane-title { background: var(--blue); }
+  .lane.server .lane-title { background: var(--brand); }
+  .lane.data   .lane-title { background: var(--violet); }
+  .lane > .node { margin-bottom: .8rem; }
+  .lane-note { font-size: .7rem; color: var(--stone-600); text-align: center; margin-top: -.3rem; }
+  .bridge { display: flex; align-items: center; justify-content: center; margin: 1.2rem 0 .4rem; }
+  .bridge .arrow-h-label { font-size: .75rem; color: var(--stone-600); padding: 0 .5rem; white-space: nowrap; }
+  .bridge .line { flex: 1; height: 2px; background: var(--stone-400); max-width: 90px; }
+
+  /* ---------- section 2: agent flow ---------- */
+  .agent-flow { max-width: 620px; margin: 0 auto; }
+  .step { display: grid; grid-template-columns: 34px 1fr; gap: .8rem; }
+  .step-num {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--brand); color: #fff; font-weight: 700; font-size: .85rem;
+    display: flex; align-items: center; justify-content: center; margin: 0 auto;
+  }
+  .step-num.tool { background: var(--amber); }
+  .step-num.db { background: var(--violet); }
+  .step-num.browser { background: var(--blue); }
+  .decision {
+    background: #fffbeb; border: 2px dashed var(--amber); border-radius: 12px;
+    padding: .7rem .9rem; text-align: center;
+  }
+  .decision b { font-size: .92rem; }
+  .decision span { display: block; font-size: .75rem; color: var(--stone-600); margin-top: .15rem; }
+  .loop-back {
+    margin: .4rem 0 0 0; border-left: 2px dashed var(--amber);
+    margin-left: 47px; padding: .35rem 0 .35rem 1rem;
+    font-size: .75rem; color: var(--amber); font-weight: 600;
+  }
+  .loop-back .dot { display: inline-block; transform: rotate(180deg); }
+  .branch-yes { font-size: .7rem; font-weight: 700; color: var(--amber); text-align: center; }
+  .final {
+    background: var(--brand-dark); color: #fff; text-align: center;
+    border-radius: 12px; padding: .8rem .9rem;
+  }
+  .final b { font-size: .95rem; }
+  .final span { display: block; font-size: .75rem; opacity: .85; margin-top: .15rem; }
+
+  /* ---------- legend ---------- */
+  .legend { display: flex; gap: 1.2rem; flex-wrap: wrap; justify-content: center; margin-top: 1.2rem; }
+  .legend div { font-size: .75rem; color: var(--stone-600); display: flex; align-items: center; gap: .35rem; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+
+  @media (max-width: 760px) {
+    .lanes { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>A&amp; Market — End-to-End Architecture</h1>
+  <p class="sub">Lecture 7: Extending the Grocery Store — Next.js App Router · Prisma · PostgreSQL (Docker) · OpenAI Agents SDK</p>
+
+  <!-- ============ 1. ARCHITECTURE ============ -->
+  <h2>1 · Big-Picture Architecture</h2>
+  <div class="lanes">
+    <!-- Browser lane -->
+    <div class="lane client">
+      <div class="lane-title">Browser (Client)</div>
+      <div class="node client">
+        <b>Homepage <code>/</code></b>
+        <span>Server-rendered components<br>(Hero, CategoryGrid, Footer…)</span>
+      </div>
+      <div class="node client">
+        <b>WeeklyDeals</b>
+        <span>client component<br>fetches products</span>
+      </div>
+      <div class="node client">
+        <b>AdminDashboard</b>
+        <span>client component<br>product CRUD UI</span>
+      </div>
+      <div class="node client highlight">
+        <b>💬 ChatWidget</b>
+        <span>floating chat bubble;<br>keeps conversationId in localStorage</span>
+      </div>
+    </div>
+
+    <!-- Server lane -->
+    <div class="lane server">
+      <div class="lane-title">Next.js Server (App Router)</div>
+      <div class="node server">
+        <b><code>/api/products</code></b>
+        <span>GET list · POST create</span>
+      </div>
+      <div class="node server">
+        <b><code>/api/products/[id]</code></b>
+        <span>GET · PUT · DELETE</span>
+      </div>
+      <div class="node server">
+        <b><code>/api/search?q=</code></b>
+        <span>keyword search endpoint</span>
+      </div>
+      <div class="node server highlight">
+        <b><code>/api/chat</code> (GET / POST)</b>
+        <span>validates input, manages Conversation,</span>
+        <span>persists Messages, builds agent input</span>
+      </div>
+      <div class="node llm highlight">
+        <b>🤖 groceryAgent + run()</b>
+        <span>OpenAI Agents SDK · model: <code>viber-1</code></span>
+        <span>system prompt: answer only from tool results</span>
+      </div>
+      <div class="node server">
+        <b>🛠 search_products tool</b>
+        <span>zod-validated → searchProducts()</span>
+      </div>
+      <div class="node server">
+        <b>searchProducts() / toProduct()</b>
+        <span>shared data helpers (<code>_lib</code>)</span>
+      </div>
+    </div>
+
+    <!-- Data lane -->
+    <div class="lane data">
+      <div class="lane-title">Data Layer</div>
+      <div class="node data">
+        <b>Prisma Client</b>
+        <span>type-safe queries<br>(<code>app/generated/prisma</code>)</span>
+      </div>
+      <div class="node data">
+        <b>🐘 PostgreSQL</b>
+        <span>Docker container <code>grocery-store-db</code></span>
+        <span>products · categories</span>
+        <span>conversations · messages</span>
+      </div>
+      <div class="node llm">
+        <b>✨ OpenAI-compatible LLM</b>
+        <span><code>OPENAI_BASE_URL</code> + <code>OPENAI_API_KEY</code></span>
+        <span>chat completions API</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- bridges -->
+  <div class="bridge"><div class="line"></div><div class="arrow-h-label">WeeklyDeals → /api/products · Admin → CRUD routes</div><div class="line"></div></div>
+  <div class="bridge"><div class="line"></div><div class="arrow-h-label">ChatWidget ⇄ /api/chat ⇄ run(agent) ⇄ LLM · tool ⇄ Prisma ⇄ Postgres</div><div class="line"></div></div>
+
+  <div class="legend">
+    <div><span class="swatch" style="background:var(--blue)"></span> Browser / client</div>
+    <div><span class="swatch" style="background:var(--brand)"></span> Next.js server</div>
+    <div><span class="swatch" style="background:var(--violet)"></span> Data layer</div>
+    <div><span class="swatch" style="background:var(--amber)"></span> AI agent component</div>
+  </div>
+
+  <!-- ============ 2. AGENT FLOW ============ -->
+  <h2>2 · AI Agent Chat Flow (step by step)</h2>
+  <div class="agent-flow">
+    <div class="step">
+      <div class="step-num browser">1</div>
+      <div class="node client">
+        <b>User types in ChatWidget</b>
+        <span>optimistically shows the user message · <code>POST /api/chat { conversationId?, message }</code></span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="node server">
+        <b>Route validates &amp; resolves the conversation</b>
+        <span>no conversationId? → create Conversation (title = first 60 chars) · else verify it exists</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num db">3</div>
+      <div class="node data">
+        <b>Load history &amp; save the user message</b>
+        <span>all prior user/assistant Messages from Postgres → <code>AgentInputItem[]</code> + new user turn</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="node llm highlight">
+        <b><code>run(groceryAgent, input)</code> — the agent loop begins</b>
+        <span>instructions: be concise · never invent products/prices · always call the tool first · plain text + emojis</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num tool">5</div>
+      <div class="decision">
+        <b>LLM decides: is product info needed?</b>
+        <span>it sees the conversation + tool definitions and chooses</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num tool">6</div>
+      <div class="node llm highlight">
+        <b>Yes → agent calls <code>search_products</code></b>
+        <span>zod schema validates <code>{ query }</code> · e.g. "apples", "milk"</span>
+      </div>
+    </div>
+    <div class="loop-back">▲ tool results feed back into the loop → the LLM can answer or search again (steps 5–7 repeat)</div>
+
+    <div class="step">
+      <div class="step-num db">7</div>
+      <div class="node data">
+        <b>Tool hits the real catalog</b>
+        <span>Prisma case-insensitive match on product name or category → formatted prices, sales, emojis</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num">8</div>
+      <div class="node server">
+        <b>No → final answer (<code>result.finalOutput</code>)</b>
+        <span>grounded in the retrieved data, never guessed</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num db">9</div>
+      <div class="node data">
+        <b>Assistant reply persisted</b>
+        <span>Message saved with <code>metadata: { model }</code> · full history = agent's memory</span>
+      </div>
+    </div>
+    <div class="arrow-v"><div class="line"></div><div class="head">▼</div></div>
+
+    <div class="step">
+      <div class="step-num browser">10</div>
+      <div class="final">
+        <b>ChatWidget renders the reply</b>
+        <span>saves <code>conversationId</code> to localStorage → same thread on next visit</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>Key Takeaways</h2>
+  <div class="node" style="text-align:left; max-width:620px; margin:0 auto; padding:1rem 1.2rem;">
+    <span style="display:block; margin:.3rem 0; font-size:.85rem;">• <b>The agent is stateless — the DB is its memory.</b> Every request rebuilds the conversation from the <code>messages</code> table.</span>
+    <span style="display:block; margin:.3rem 0; font-size:.85rem;">• <b>Grounding:</b> the LLM must call <code>search_products</code> before claiming any price, stock, or deal — no hallucinated catalog data.</span>
+    <span style="display:block; margin:.3rem 0; font-size:.85rem;">• <b>The tool loop</b> in <code>run()</code> is the "agentic" part: model → tool → DB → model, repeated until it can answer.</span>
+    <span style="display:block; margin:.3rem 0; font-size:.85rem;">• <b>Three paths into Postgres:</b> server-rendered pages, REST product/search routes, and the chat route.</span>
+  </div>
+</div>
+</body>
+</html>
