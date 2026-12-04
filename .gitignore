@@ -56,6 +56,9 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 
+# Prisma generated client
+finance-tracker/app/generated/
+
 # Editor artifacts
 *.swp
 
